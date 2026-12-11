@@ -12,21 +12,9 @@ type Named interface {
 	GetName() string
 }
 
-// paginationKey orders elements by name. Resources and resource templates may share a
-// name, so their URI (template) is appended to keep each key unique.
-func paginationKey(element Named) string {
-	switch e := element.(type) {
-	case *Resource:
-		return e.Name + "\x00" + e.URI
-	case *ResourceTemplate:
-		return e.Name + "\x00" + e.URITemplate
-	}
-	return element.GetName()
-}
-
 func PaginationLimit[T Named](allElements []T, cursor Cursor, limit int) ([]T, Cursor, error) {
 	sort.Slice(allElements, func(i, j int) bool {
-		return paginationKey(allElements[i]) < paginationKey(allElements[j])
+		return allElements[i].GetName() < allElements[j].GetName()
 	})
 	startPos := 0
 	if cursor != "" {
@@ -36,15 +24,16 @@ func PaginationLimit[T Named](allElements []T, cursor Cursor, limit int) ([]T, C
 		}
 		cString := string(c)
 		startPos = sort.Search(len(allElements), func(i int) bool {
-			return paginationKey(allElements[i]) > cString
+			nc := allElements[i].GetName()
+			return nc > cString
 		})
 	}
 	if limit >= len(allElements)-startPos {
 		return allElements[startPos:], "", nil
 	}
 	endPos := startPos + limit
-	lastKey := paginationKey(allElements[endPos-1])
-	nextCursor := base64.StdEncoding.EncodeToString([]byte(lastKey))
+	lastName := allElements[endPos-1].GetName()
+	nextCursor := base64.StdEncoding.EncodeToString([]byte(lastName))
 	return allElements[startPos:endPos], Cursor(nextCursor), nil
 }
 
