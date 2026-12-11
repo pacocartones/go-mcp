@@ -18,8 +18,6 @@ func paginationKey(element Named) string {
 	switch e := element.(type) {
 	case *Resource:
 		return e.Name + "\x00" + e.URI
-	case *ResourceTemplate:
-		return e.Name + "\x00" + e.URITemplate
 	}
 	return element.GetName()
 }
