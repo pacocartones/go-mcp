@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/ThinkInAIXYZ/go-mcp/pkg"
 )
@@ -36,12 +37,28 @@ func (r *SamplingMessage) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	content, err := unmarshalContent(aux.Content)
-	if err != nil {
-		return err
+	// Try to unmarshal content as TextContent first
+	var textContent *TextContent
+	if err := pkg.JSONUnmarshal(aux.Content, &textContent); err == nil {
+		r.Content = textContent
+		return nil
 	}
-	r.Content = content
-	return nil
+
+	// Try to unmarshal content as ImageContent
+	var imageContent *ImageContent
+	if err := pkg.JSONUnmarshal(aux.Content, &imageContent); err == nil {
+		r.Content = imageContent
+		return nil
+	}
+
+	// Try to unmarshal content as AudioContent
+	var audioContent *AudioContent
+	if err := pkg.JSONUnmarshal(aux.Content, &audioContent); err == nil {
+		r.Content = audioContent
+		return nil
+	}
+
+	return fmt.Errorf("unknown content type, content=%s", aux.Content)
 }
 
 // CreateMessageResult represents the response to a create message request
@@ -65,12 +82,28 @@ func (r *CreateMessageResult) UnmarshalJSON(data []byte) error {
 		return err
 	}
 
-	content, err := unmarshalContent(aux.Content)
-	if err != nil {
-		return err
+	// Try to unmarshal content as TextContent first
+	var textContent *TextContent
+	if err := pkg.JSONUnmarshal(aux.Content, &textContent); err == nil {
+		r.Content = textContent
+		return nil
 	}
-	r.Content = content
-	return nil
+
+	// Try to unmarshal content as ImageContent
+	var imageContent *ImageContent
+	if err := pkg.JSONUnmarshal(aux.Content, &imageContent); err == nil {
+		r.Content = imageContent
+		return nil
+	}
+
+	// Try to unmarshal content as AudioContent
+	var audioContent *AudioContent
+	if err := pkg.JSONUnmarshal(aux.Content, &audioContent); err == nil {
+		r.Content = audioContent
+		return nil
+	}
+
+	return fmt.Errorf("unknown content type, content=%s", aux.Content)
 }
 
 // NewCreateMessageRequest creates a new create message request
