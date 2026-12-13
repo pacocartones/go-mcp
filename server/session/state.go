@@ -101,11 +101,6 @@ func (s *State) Close() {
 	if s.sendChan != nil {
 		close(s.sendChan)
 	}
-
-	// Stop the work of the requests still running in this session.
-	for _, cancel := range s.clientReqID2cancelFunc.Items() {
-		cancel()
-	}
 }
 
 // hasRequestsInFlight reports whether requests from the client are still running in this session.
