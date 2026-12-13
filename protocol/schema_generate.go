@@ -390,7 +390,7 @@ func quoteProperty(item *Property, t reflect.Type) error {
 		if err != nil {
 			return err
 		}
-		item.Enum[i] = string(text)
+		item.Enum[i], _ = value, text
 	}
 	// the default of a pointer field is kept as the tag text, which is already
 	// the JSON text of a number or a boolean
