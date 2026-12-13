@@ -299,7 +299,7 @@ func unmarshalResourceContents(data json.RawMessage) (ResourceContents, error) {
 		return nil, err
 	}
 	// an empty blob is decoded as an empty slice, an absent or null one as nil
-	if blob.Blob != nil && text.Text == "" {
+	if blob.Blob != nil {
 		return blob, nil
 	}
 	return text, nil
