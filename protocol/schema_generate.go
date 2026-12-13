@@ -151,7 +151,7 @@ func reflectSchemaByObject(t reflect.Type) (*Property, error) {
 			jsonTag = field.Name
 		}
 		for _, option := range strings.Split(options, ",") {
-			if option == "omitempty" || option == "omitzero" {
+			if option == "omitempty" {
 				required = false
 			}
 		}
