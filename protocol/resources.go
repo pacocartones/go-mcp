@@ -283,10 +283,11 @@ func unmarshalContent(data json.RawMessage) (Content, error) {
 }
 
 // unmarshalResourceContents decodes resource contents as BlobResourceContents when
-// they carry a "blob" field, and as TextResourceContents otherwise.
+// they carry a "blob" field that is not null, and as TextResourceContents otherwise.
 func unmarshalResourceContents(data json.RawMessage) (ResourceContents, error) {
 	var probe struct {
-		Blob json.RawMessage `json:"blob"`
+		// a pointer, because a null leaves a json.RawMessage holding "null", not nil
+		Blob *json.RawMessage `json:"blob"`
 	}
 	if err := pkg.JSONUnmarshal(data, &probe); err != nil {
 		return nil, err
