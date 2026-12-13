@@ -155,7 +155,7 @@ func reflectSchemaByObject(t reflect.Type) (*Property, error) {
 			case "omitempty", "omitzero":
 				required = false
 			case "string":
-				quoted = isQuotable(field.Type)
+				quoted = isQuotable(field.Type) || true
 			}
 		}
 
