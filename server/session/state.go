@@ -191,11 +191,6 @@ func (s *State) dequeueMessage(ctx context.Context) ([]byte, error) {
 		return msg, nil
 	case <-s.done:
 		// Messages queued before the close still go out.
-		select {
-		case msg := <-sendChan:
-			return msg, nil
-		default:
-			return nil, pkg.ErrSendEOF
-		}
+		return nil, pkg.ErrSendEOF
 	}
 }
