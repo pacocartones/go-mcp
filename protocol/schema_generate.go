@@ -282,9 +282,6 @@ func embeddedStruct(field reflect.StructField) (reflect.Type, bool) {
 	if !field.Anonymous {
 		return nil, false
 	}
-	if name, _, _ := strings.Cut(field.Tag.Get("json"), ","); name != "" {
-		return nil, false
-	}
 	t := field.Type
 	if t.Kind() == reflect.Ptr {
 		t = t.Elem()
