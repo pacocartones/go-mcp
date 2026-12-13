@@ -12,6 +12,10 @@ import (
 	"github.com/ThinkInAIXYZ/go-mcp/transport"
 )
 
+// errCapabilityNotDeclared is returned by the guards below when the server did not declare the capability a request needs.
+// It keeps that case apart from a handler error that also wraps pkg.ErrServerNotSupport.
+var errCapabilityNotDeclared = fmt.Errorf("%w", pkg.ErrServerNotSupport)
+
 func (server *Server) handleRequestWithPing() (*protocol.PingResult, error) {
 	return protocol.NewPingResult(), nil
 }
