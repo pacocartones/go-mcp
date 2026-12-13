@@ -113,9 +113,6 @@ func (s *State) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.closed.Load() {
-		return
-	}
 	s.closed.Store(true)
 	close(s.done)
 
