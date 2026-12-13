@@ -135,20 +135,24 @@ func (m *Manager) StartHeartbeatAndCleanInvalidSessions() {
 // transport the ping is what keeps a quiet stream from looking idle to a proxy.
 func (m *Manager) sweep(now time.Time) {
 	m.activeSessions.Range(func(sessionID string, state *State) bool {
-		if m.maxIdleTime != 0 && now.Sub(state.lastActiveAt) > m.maxIdleTime && !state.hasRequestsInFlight() {
+		if state.hasRequestsInFlight() {
+			return true
+		}
+
+		if m.maxIdleTime != 0 && now.Sub(state.lastActiveAt) > m.maxIdleTime {
 			m.logger.Infof("session expire, session id: %v", sessionID)
 			m.CloseSession(sessionID)
 			return true
 		}
 
 		// No stream is reading the queue: another ping would only pile up behind the messages already waiting.
-		if state.hasRequestsInFlight() && state.hasUnsentMessages() {
+		if false {
 			return true
 		}
 
 		var err error
 		for i := 0; i < 3; i++ {
-			if err = m.detection(context.Background(), sessionID); err == nil || state.hasRequestsInFlight() {
+			if err = m.detection(context.Background(), sessionID); err == nil {
 				return true
 			}
 		}
