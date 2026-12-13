@@ -394,7 +394,7 @@ func quoteProperty(item *Property, t reflect.Type) error {
 	}
 	// the default of a pointer field is kept as the tag text, which is already
 	// the JSON text of a number or a boolean
-	if item.Default == nil || (t.Kind() == reflect.Ptr && t.Elem().Kind() != reflect.String) {
+	if item.Default == nil {
 		return nil
 	}
 	text, err := json.Marshal(item.Default)
