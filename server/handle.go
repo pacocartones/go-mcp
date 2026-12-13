@@ -51,7 +51,7 @@ func (server *Server) handleRequestWithInitialize(ctx context.Context, sessionID
 
 func (server *Server) handleRequestWithListPrompts(rawParams json.RawMessage) (*protocol.ListPromptsResult, error) {
 	if server.capabilities.Prompts == nil {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 
 	var request protocol.ListPromptsRequest
@@ -80,7 +80,7 @@ func (server *Server) handleRequestWithListPrompts(rawParams json.RawMessage) (*
 
 func (server *Server) handleRequestWithGetPrompt(ctx context.Context, rawParams json.RawMessage) (*protocol.GetPromptResult, error) {
 	if server.capabilities.Prompts == nil {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 
 	var request *protocol.GetPromptRequest
@@ -97,7 +97,7 @@ func (server *Server) handleRequestWithGetPrompt(ctx context.Context, rawParams 
 
 func (server *Server) handleRequestWithListResources(rawParams json.RawMessage) (*protocol.ListResourcesResult, error) {
 	if server.capabilities.Resources == nil {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 	var request protocol.ListResourcesRequest
 	if len(rawParams) > 0 {
@@ -126,7 +126,7 @@ func (server *Server) handleRequestWithListResources(rawParams json.RawMessage) 
 
 func (server *Server) handleRequestWithListResourceTemplates(rawParams json.RawMessage) (*protocol.ListResourceTemplatesResult, error) {
 	if server.capabilities.Resources == nil {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 
 	var request protocol.ListResourceTemplatesRequest
@@ -155,7 +155,7 @@ func (server *Server) handleRequestWithListResourceTemplates(rawParams json.RawM
 
 func (server *Server) handleRequestWithReadResource(ctx context.Context, rawParams json.RawMessage) (*protocol.ReadResourceResult, error) {
 	if server.capabilities.Resources == nil {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 
 	var request *protocol.ReadResourceRequest
@@ -189,7 +189,7 @@ func (server *Server) handleRequestWithReadResource(ctx context.Context, rawPara
 
 func (server *Server) handleRequestWithSubscribeResourceChange(sessionID string, rawParams json.RawMessage) (*protocol.SubscribeResult, error) {
 	if server.capabilities.Resources == nil || !server.capabilities.Resources.Subscribe {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 
 	var request *protocol.SubscribeRequest
@@ -207,7 +207,7 @@ func (server *Server) handleRequestWithSubscribeResourceChange(sessionID string,
 
 func (server *Server) handleRequestWithUnSubscribeResourceChange(sessionID string, rawParams json.RawMessage) (*protocol.UnsubscribeResult, error) {
 	if server.capabilities.Resources == nil || !server.capabilities.Resources.Subscribe {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 
 	var request *protocol.UnsubscribeRequest
@@ -225,7 +225,7 @@ func (server *Server) handleRequestWithUnSubscribeResourceChange(sessionID strin
 
 func (server *Server) handleRequestWithListTools(ctx context.Context, rawParams json.RawMessage) (*protocol.ListToolsResult, error) {
 	if server.capabilities.Tools == nil {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 
 	var request protocol.ListToolsRequest
@@ -256,7 +256,7 @@ func (server *Server) handleRequestWithListTools(ctx context.Context, rawParams 
 
 func (server *Server) handleRequestWithCallTool(ctx context.Context, rawParams json.RawMessage) (*protocol.CallToolResult, error) {
 	if server.capabilities.Tools == nil {
-		return nil, errCapabilityNotDeclared
+		return nil, pkg.ErrServerNotSupport
 	}
 
 	var request *protocol.CallToolRequest
