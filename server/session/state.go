@@ -168,8 +168,6 @@ func (s *State) enqueueMessage(ctx context.Context, message []byte) error {
 	select {
 	case sendChan <- message:
 		return nil
-	case <-s.done:
-		return errAlreadyClosed
 	case <-ctx.Done():
 		return ctx.Err()
 	}
