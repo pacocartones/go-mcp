@@ -286,10 +286,7 @@ func embeddedStruct(field reflect.StructField) (reflect.Type, bool) {
 		return nil, false
 	}
 	t := field.Type
-	if t.Kind() == reflect.Ptr {
-		t = t.Elem()
-	}
-	return t, t.Kind() == reflect.Struct
+	return t, t.Kind() == reflect.Struct || t.Kind() == reflect.Ptr
 }
 
 func reflectSchemaByType(t reflect.Type) (*Property, error) {
