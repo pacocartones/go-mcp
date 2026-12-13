@@ -98,9 +98,6 @@ func (s *State) RegisterRequest(requestID string, cancel context.CancelFunc) boo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.closed.Load() {
-		return false
-	}
 	s.clientReqID2cancelFunc.Set(requestID, cancel)
 	return true
 }
