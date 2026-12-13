@@ -313,7 +313,6 @@ func reflectSchemaByType(t reflect.Type, path map[reflect.Type]bool) (*Property,
 		return nil, fmt.Errorf("recursive type %v is not supported", t)
 	}
 	path[t] = true
-	defer delete(path, t)
 
 	s := &Property{}
 
