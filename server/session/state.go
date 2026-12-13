@@ -101,6 +101,11 @@ func (s *State) Close() {
 	if s.sendChan != nil {
 		close(s.sendChan)
 	}
+
+	// Cancel the requests still running in this session: their results have nowhere to go.
+	for _, cancel := range s.clientReqID2cancelFunc.Items() {
+		cancel()
+	}
 }
 
 func (s *State) updateLastActiveAt() {
