@@ -117,7 +117,7 @@ func (m *Manager) CloseAllSessions() {
 }
 
 func (m *Manager) StartHeartbeatAndCleanInvalidSessions() {
-	ticker := time.NewTicker(time.Minute)
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 
 	for {
