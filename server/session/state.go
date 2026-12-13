@@ -153,8 +153,8 @@ func (s *State) openMessageQueueForSend() {
 
 func (s *State) enqueueMessage(ctx context.Context, message []byte) error {
 	s.mu.RLock()
+	defer s.mu.RUnlock()
 	sendChan := s.sendChan
-	s.mu.RUnlock()
 
 	if s.closed.Load() {
 		return errAlreadyClosed
