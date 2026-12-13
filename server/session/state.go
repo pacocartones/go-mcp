@@ -15,14 +15,11 @@ import (
 
 var ErrQueueNotOpened = errors.New("queue has not been opened")
 
-var errAlreadyClosed = errors.New("session already closed")
-
 type State struct {
 	lastActiveAt time.Time
 
 	mu       sync.RWMutex
-	sendChan chan []byte   // never closed: a send can still be waiting on it, done ends the queue instead
-	done     chan struct{} // closed by Close
+	sendChan chan []byte
 
 	requestID int64
 
@@ -45,7 +42,6 @@ type State struct {
 func NewState() *State {
 	return &State{
 		lastActiveAt:           time.Now(),
-		done:                   make(chan struct{}),
 		serverReqID2respChan:   cmap.New[chan *protocol.JSONRPCResponse](),
 		clientReqID2cancelFunc: cmap.New[context.CancelFunc](),
 		subscribedResources:    cmap.New[struct{}](),
@@ -92,19 +88,6 @@ func (s *State) GetClientReqID2cancelFunc() cmap.ConcurrentMap[string, context.C
 	return s.clientReqID2cancelFunc
 }
 
-// RegisterRequest stores the cancel function of a request from the client, so that a cancel notification or Close can
-// call it. It returns false, and stores nothing, if the session is already closed: the request must not run then.
-func (s *State) RegisterRequest(requestID string, cancel context.CancelFunc) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if s.closed.Load() {
-		return false
-	}
-	s.clientReqID2cancelFunc.Set(requestID, cancel)
-	return true
-}
-
 func (s *State) GetSubscribedResources() cmap.ConcurrentMap[string, struct{}] {
 	return s.subscribedResources
 }
@@ -113,13 +96,13 @@ func (s *State) Close() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if s.closed.Load() {
-		return
-	}
 	s.closed.Store(true)
-	close(s.done)
 
-	// Stop the work of the requests still running in this session. RegisterRequest accepts no more of them.
+	if s.sendChan != nil {
+		close(s.sendChan)
+	}
+
+	// Stop the work of the requests still running in this session.
 	for _, cancel := range s.clientReqID2cancelFunc.Items() {
 		cancel()
 	}
@@ -153,23 +136,19 @@ func (s *State) openMessageQueueForSend() {
 
 func (s *State) enqueueMessage(ctx context.Context, message []byte) error {
 	s.mu.RLock()
-	sendChan := s.sendChan
-	s.mu.RUnlock()
+	defer s.mu.RUnlock()
 
 	if s.closed.Load() {
-		return errAlreadyClosed
+		return errors.New("session already closed")
 	}
 
-	if sendChan == nil {
+	if s.sendChan == nil {
 		return ErrQueueNotOpened
 	}
 
-	// Wait without the lock: Close and a stream that opens the queue again need it.
 	select {
-	case sendChan <- message:
+	case s.sendChan <- message:
 		return nil
-	case <-s.done:
-		return errAlreadyClosed
 	case <-ctx.Done():
 		return ctx.Err()
 	}
@@ -177,25 +156,19 @@ func (s *State) enqueueMessage(ctx context.Context, message []byte) error {
 
 func (s *State) dequeueMessage(ctx context.Context) ([]byte, error) {
 	s.mu.RLock()
-	sendChan := s.sendChan
-	s.mu.RUnlock()
-
-	if sendChan == nil {
+	if s.sendChan == nil {
+		s.mu.RUnlock()
 		return nil, ErrQueueNotOpened
 	}
+	s.mu.RUnlock()
 
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case msg := <-sendChan:
-		return msg, nil
-	case <-s.done:
-		// Messages queued before the close still go out.
-		select {
-		case msg := <-sendChan:
-			return msg, nil
-		default:
+	case msg, ok := <-s.sendChan:
+		if !ok {
 			return nil, pkg.ErrSendEOF
 		}
+		return msg, nil
 	}
 }

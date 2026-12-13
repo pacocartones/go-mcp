@@ -10,19 +10,14 @@ import (
 
 	"github.com/ThinkInAIXYZ/go-mcp/pkg"
 	"github.com/ThinkInAIXYZ/go-mcp/protocol"
-	"github.com/ThinkInAIXYZ/go-mcp/server/session"
 )
 
 func (server *Server) receive(ctx context.Context, sessionID string, msg []byte) (<-chan []byte, error) {
-	var state *session.State // nil in stateless mode
-	if sessionID != "" {
-		var ok bool
-		if state, ok = server.sessionManager.GetSession(sessionID); !ok {
-			if server.sessionManager.IsClosedSession(sessionID) {
-				return nil, pkg.ErrSessionClosed
-			}
-			return nil, pkg.ErrLackSession
+	if sessionID != "" && !server.sessionManager.IsActiveSession(sessionID) {
+		if server.sessionManager.IsClosedSession(sessionID) {
+			return nil, pkg.ErrSessionClosed
 		}
+		return nil, pkg.ErrLackSession
 	}
 
 	if !gjson.GetBytes(msg, "id").Exists() {
@@ -76,28 +71,19 @@ func (server *Server) receive(ctx context.Context, sessionID string, msg []byte)
 		return nil, errors.New("server already shutdown")
 	}
 
-	ctx = pkg.NewCancelShieldContext(ctx)
-
-	// Register before dispatch: a close of the session then either cancels this request or makes it fail here.
-	unregister := func() {}
-	if state != nil && req.Method != protocol.Initialize {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithCancel(ctx)
-		requestID := fmt.Sprint(req.ID)
-		if !state.RegisterRequest(requestID, cancel) {
-			cancel()
-			server.inFlyRequest.Done()
-			return nil, pkg.ErrSessionClosed
-		}
-		unregister = func() { state.GetClientReqID2cancelFunc().Remove(requestID) }
-	}
-
 	ch := make(chan []byte, 5)
 	go func(ctx context.Context) {
 		defer pkg.Recover()
 		defer server.inFlyRequest.Done()
 		defer close(ch)
-		defer unregister()
+
+		if s, ok := server.sessionManager.GetSession(sessionID); ok && req.Method != protocol.Initialize {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			requestID := fmt.Sprint(req.ID)
+			s.GetClientReqID2cancelFunc().Set(requestID, cancel)
+			defer s.GetClientReqID2cancelFunc().Remove(requestID)
+		}
 
 		if r := gjson.GetBytes(req.RawParams, fmt.Sprintf("_meta.%s", protocol.ProgressTokenKey)); r.Exists() {
 			ctx = setProgressTokenToCtx(ctx, r.Value())
@@ -115,7 +101,7 @@ func (server *Server) receive(ctx context.Context, sessionID string, msg []byte)
 			return
 		}
 		ch <- message
-	}(ctx)
+	}(pkg.NewCancelShieldContext(ctx))
 	return ch, nil
 }
 
