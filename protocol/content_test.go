@@ -26,6 +26,24 @@ func TestReadResourceResultUnmarshalBlob(t *testing.T) {
 	}
 }
 
+// A null blob is an absent one, as a server that writes its null fields sends it
+// next to a text. An empty blob is still a blob.
+func TestReadResourceResultUnmarshalNullBlob(t *testing.T) {
+	data := []byte(`{"contents":[` +
+		`{"uri":"file:///a.txt","text":"hi","blob":null},` +
+		`{"uri":"file:///empty.bin","blob":""}]}`)
+	var r ReadResourceResult
+	if err := json.Unmarshal(data, &r); err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if text, ok := r.Contents[0].(*TextResourceContents); !ok || text.Text != "hi" {
+		t.Errorf("text with a null blob decoded as %T, want *TextResourceContents with text \"hi\"", r.Contents[0])
+	}
+	if _, ok := r.Contents[1].(*BlobResourceContents); !ok {
+		t.Errorf("empty blob decoded as %T, want *BlobResourceContents", r.Contents[1])
+	}
+}
+
 func TestCallToolResultUnmarshalContentByType(t *testing.T) {
 	data := []byte(`{"content":[` +
 		`{"type":"image","data":"AAEC","mimeType":"image/png"},` +
