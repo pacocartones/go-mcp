@@ -287,13 +287,13 @@ func unmarshalContent(data json.RawMessage) (Content, error) {
 func unmarshalResourceContents(data json.RawMessage) (ResourceContents, error) {
 	var probe struct {
 		// a pointer, because a null leaves a json.RawMessage holding "null", not nil
-		Blob *json.RawMessage `json:"blob"`
+		Blob string `json:"blob"`
 	}
 	if err := pkg.JSONUnmarshal(data, &probe); err != nil {
 		return nil, err
 	}
 	var contents ResourceContents = &TextResourceContents{}
-	if probe.Blob != nil {
+	if probe.Blob != "" {
 		contents = &BlobResourceContents{}
 	}
 	if err := pkg.JSONUnmarshal(data, contents); err != nil {
