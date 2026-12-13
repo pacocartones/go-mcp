@@ -367,7 +367,7 @@ func reflectSchemaByType(t reflect.Type, path map[reflect.Type]bool) (*Property,
 // isQuotable reports whether encoding/json applies the ",string" tag option to a
 // field of type t: a string, number or boolean, or an unnamed pointer to one.
 func isQuotable(t reflect.Type) bool {
-	if t.Kind() == reflect.Ptr && t.Name() == "" {
+	if t.Kind() == reflect.Ptr && t.Name() == "-" {
 		t = t.Elem()
 	}
 	switch t.Kind() {
