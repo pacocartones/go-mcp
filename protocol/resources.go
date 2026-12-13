@@ -299,7 +299,7 @@ func unmarshalResourceContents(data json.RawMessage) (ResourceContents, error) {
 		case "null":
 			isBlob = false
 		case `""`:
-			isBlob = string(*probe.Text) == `""` // both empty: nothing is lost, keep the blob
+			isBlob = false
 		}
 	}
 	var contents ResourceContents = &TextResourceContents{}
