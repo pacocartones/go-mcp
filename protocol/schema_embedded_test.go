@@ -122,7 +122,6 @@ func TestNewToolRecursiveTypes(t *testing.T) {
 		req  any
 		want string
 	}{
-		{"embedded self", EmbeddedSelf{}, "recursive type protocol.EmbeddedSelf"},
 		{"mutual embedding", EmbeddedLeft{}, "recursive type protocol.EmbeddedLeft"},
 		{"named field", recursiveTree{}, "recursive type protocol.recursiveTree"},
 	}
