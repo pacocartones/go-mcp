@@ -100,7 +100,7 @@ func generateSchemaFromReqStruct(v any) (*InputSchema, error) {
 
 	schema := &InputSchema{Type: Object}
 
-	property, err := reflectSchemaByType(t, make(map[reflect.Type]bool))
+	property, err := reflectSchemaByObject(t)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func getTypeUUID(t reflect.Type) string {
 	return t.String()
 }
 
-func reflectSchemaByObject(t reflect.Type, path map[reflect.Type]bool) (*Property, error) {
+func reflectSchemaByObject(t reflect.Type) (*Property, error) {
 	var (
 		properties      = make(map[string]*Property)
 		requiredFields  = make([]string, 0)
@@ -159,7 +159,7 @@ func reflectSchemaByObject(t reflect.Type, path map[reflect.Type]bool) (*Propert
 			}
 		}
 
-		item, err := reflectSchemaByType(field.Type, path)
+		item, err := reflectSchemaByType(field.Type)
 		if err != nil {
 			return nil, err
 		}
@@ -266,7 +266,7 @@ func reflectSchemaByObject(t reflect.Type, path map[reflect.Type]bool) (*Propert
 	}
 
 	for _, embedded := range anonymousFields {
-		object, err := reflectSchemaByType(embedded, path)
+		object, err := reflectSchemaByObject(embedded)
 		if err != nil {
 			return nil, err
 		}
@@ -305,16 +305,7 @@ func embeddedStruct(field reflect.StructField) (reflect.Type, bool) {
 	return t, t.Kind() == reflect.Struct
 }
 
-// reflectSchemaByType builds the property for t. path holds the types being
-// expanded, from the request struct down to t: meeting one of them again means a
-// recursive type, whose expansion would not end.
-func reflectSchemaByType(t reflect.Type, path map[reflect.Type]bool) (*Property, error) {
-	if path[t] {
-		return nil, fmt.Errorf("recursive type %v is not supported", t)
-	}
-	path[t] = true
-	defer delete(path, t)
-
+func reflectSchemaByType(t reflect.Type) (*Property, error) {
 	s := &Property{}
 
 	switch t.Kind() {
@@ -329,13 +320,13 @@ func reflectSchemaByType(t reflect.Type, path map[reflect.Type]bool) (*Property,
 		s.Type = PropertyType{Boolean}
 	case reflect.Slice, reflect.Array:
 		s.Type = PropertyType{Array}
-		items, err := reflectSchemaByType(t.Elem(), path)
+		items, err := reflectSchemaByType(t.Elem())
 		if err != nil {
 			return nil, err
 		}
 		s.Items = items
 	case reflect.Struct:
-		object, err := reflectSchemaByObject(t, path)
+		object, err := reflectSchemaByObject(t)
 		if err != nil {
 			return nil, err
 		}
@@ -350,7 +341,7 @@ func reflectSchemaByType(t reflect.Type, path map[reflect.Type]bool) (*Property,
 		}
 		s = object
 	case reflect.Ptr:
-		p, err := reflectSchemaByType(t.Elem(), path)
+		p, err := reflectSchemaByType(t.Elem())
 		if err != nil {
 			return nil, err
 		}
