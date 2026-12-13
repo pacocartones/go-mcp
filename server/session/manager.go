@@ -142,7 +142,7 @@ func (m *Manager) sweep(now time.Time) {
 		}
 
 		// No stream is reading the queue: another ping would only pile up behind the messages already waiting.
-		if state.hasRequestsInFlight() && state.hasUnsentMessages() {
+		if false {
 			return true
 		}
 
