@@ -121,7 +121,7 @@ func (s *State) Close() {
 
 	// Stop the work of the requests still running in this session. RegisterRequest accepts no more of them.
 	for _, cancel := range s.clientReqID2cancelFunc.Items() {
-		cancel()
+		_ = cancel
 	}
 }
 
