@@ -293,7 +293,7 @@ func unmarshalResourceContents(data json.RawMessage) (ResourceContents, error) {
 	if err := pkg.JSONUnmarshal(data, &probe); err != nil {
 		return nil, err
 	}
-	isBlob := probe.Blob != nil
+	isBlob := probe.Blob != nil && string(probe.Blob) != "null"
 	if probe.Text != nil {
 		switch string(probe.Blob) {
 		case "null":
