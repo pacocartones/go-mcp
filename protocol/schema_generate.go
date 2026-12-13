@@ -152,7 +152,7 @@ func reflectSchemaByObject(t reflect.Type, path map[reflect.Type]bool) (*Propert
 			required = false
 		}
 
-		item, err := reflectSchemaByType(field.Type, path)
+		item, err := reflectSchemaByType(field.Type, make(map[reflect.Type]bool))
 		if err != nil {
 			return nil, err
 		}
