@@ -50,7 +50,7 @@ function test() {
 		if [[ "$in_failing" -ne "0" ]]; then
 			pushd "$mod" >/dev/null &&
 				echo "go test $(sed -n 1p go.mod | cut -d ' ' -f2)" &&
-				go test -race ./...
+				go test -v -race ./...
 			popd >/dev/null || exit
 		fi
 	done
@@ -66,7 +66,7 @@ function test_coverage() {
 		if [[ "$in_failing" -ne "0" ]]; then
 			pushd "$mod" >/dev/null &&
 				echo "go test $(sed -n 1p go.mod | cut -d ' ' -f2)" &&
-				go test -race -coverprofile=profile.out -covermode=atomic ./...
+				go test -v -race -coverprofile=profile.out -covermode=atomic ./...
 			if [ -f profile.out ]; then
 				cat profile.out > "${base}/coverage.txt"
 				rm profile.out
