@@ -94,7 +94,7 @@ func generateSchemaFromReqStruct(v any) (*InputSchema, error) {
 		t = t.Elem()
 	}
 
-	if schema, ok := schemaCache.Load(t); ok {
+	if schema, ok := schemaCache.Load(cacheKey(t)); ok {
 		return schema.(*InputSchema), nil
 	}
 
@@ -108,8 +108,15 @@ func generateSchemaFromReqStruct(v any) (*InputSchema, error) {
 	schema.Properties = property.Properties
 	schema.Required = property.Required
 
-	schemaCache.Store(t, schema)
+	schemaCache.Store(cacheKey(t), schema)
 	return schema, nil
+}
+
+func cacheKey(t reflect.Type) any {
+	if t.Name() == "" {
+		return t.String()
+	}
+	return t
 }
 
 func reflectSchemaByObject(t reflect.Type, path map[reflect.Type]bool) (*Property, error) {

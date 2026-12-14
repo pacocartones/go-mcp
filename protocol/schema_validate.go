@@ -24,7 +24,7 @@ func VerifyAndUnmarshal(content json.RawMessage, v any) error {
 		t = t.Elem()
 	}
 
-	cached, ok := schemaCache.Load(t)
+	cached, ok := schemaCache.Load(cacheKey(t))
 	if !ok {
 		return fmt.Errorf("schema has not been generated，unable to verify: plz use func `pkg.JSONUnmarshal` instead")
 	}
