@@ -12,6 +12,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tidwall/gjson"
+
 	"github.com/ThinkInAIXYZ/go-mcp/pkg"
 )
 
@@ -147,7 +149,11 @@ func (t *streamableHTTPClientTransport) Send(ctx context.Context, msg Message) e
 			// next InitializeRequest starts a new session without the old ID.
 			// Compare and clear in one step, so a late 404 for the old session
 			// cannot erase a session initialized since.
-			t.sessionID.CompareAndSwap(sentSessionID, "")
+			// Only a request is followed by an InitializeRequest: after another
+			// message keep the ID, so that the next request gets its own 404.
+			if isRequest(msg) {
+				t.sessionID.CompareAndSwap(sentSessionID, "")
+			}
 			return pkg.ErrSessionClosed
 		}
 		body, err := io.ReadAll(resp.Body)
@@ -193,6 +199,11 @@ func (t *streamableHTTPClientTransport) Send(ctx context.Context, msg Message) e
 	default:
 		return fmt.Errorf("unexpected content type: %s", contentType)
 	}
+}
+
+// isRequest reports whether msg is a JSON-RPC request, not a notification or a response.
+func isRequest(msg Message) bool {
+	return gjson.GetBytes(msg, "id").Exists() && gjson.GetBytes(msg, "method").Exists()
 }
 
 func (t *streamableHTTPClientTransport) startSSEStream() {

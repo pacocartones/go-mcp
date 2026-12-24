@@ -26,10 +26,16 @@ func (client *Client) sendMsgWithRequest(ctx context.Context, requestID protocol
 		if !errors.Is(err, pkg.ErrSessionClosed) {
 			return fmt.Errorf("sendRequest: transport send: %w", err)
 		}
-		if err = client.againInitialization(ctx); err != nil {
-			return err
+		// An InitializeRequest starts the new session itself: it only goes out again, now without the old session ID.
+		if method != protocol.Initialize {
+			if err = client.againInitialization(ctx); err != nil {
+				return err
+			}
 		}
 		if err = client.transport.Send(ctx, message); err != nil {
+			if errors.Is(err, pkg.ErrSessionClosed) {
+				client.ready.Store(false) // the new session is gone too: the next call starts another one
+			}
 			return fmt.Errorf("sendRequest: transport send: %w", err)
 		}
 	}
@@ -92,6 +98,22 @@ func (client *Client) againInitialization(ctx context.Context) error {
 	client.initializationMu.Lock()
 	defer client.initializationMu.Unlock()
 
+	return client.initializeUnlessReady(ctx)
+}
+
+// retryInitialization starts the new session that an earlier call failed to start. While another call is at it, this one
+// fails at once, as its own context may end first.
+func (client *Client) retryInitialization(ctx context.Context) error {
+	if !client.initializationMu.TryLock() {
+		return errors.New("client not ready")
+	}
+	defer client.initializationMu.Unlock()
+
+	return client.initializeUnlessReady(ctx)
+}
+
+// initializeUnlessReady must be called with initializationMu held.
+func (client *Client) initializeUnlessReady(ctx context.Context) error {
 	if client.ready.Load() {
 		return nil
 	}
