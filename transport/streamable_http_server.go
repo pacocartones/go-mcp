@@ -252,7 +252,7 @@ func (t *streamableHTTPServerTransport) handlePost(w http.ResponseWriter, r *htt
 
 	outputMsgCh, err := t.receiver.Receive(ctx, sessionID, bs)
 	if err != nil {
-		if errors.Is(err, pkg.ErrSessionClosed) {
+		if isUnknownSession(sessionID, err) {
 			t.writeError(w, http.StatusNotFound, fmt.Sprintf("Failed to receive: %v", err))
 			return
 		}
@@ -355,7 +355,11 @@ func (t *streamableHTTPServerTransport) handleGet(w http.ResponseWriter, r *http
 		return
 	}
 	if err := t.sessionManager.OpenMessageQueueForSend(sessionID); err != nil {
-		t.writeError(w, http.StatusBadRequest, err.Error())
+		code := http.StatusBadRequest
+		if isUnknownSession(sessionID, err) {
+			code = http.StatusNotFound
+		}
+		t.writeError(w, code, err.Error())
 		flusher.Flush()
 		return
 	}
@@ -396,6 +400,12 @@ func (t *streamableHTTPServerTransport) handleDelete(w http.ResponseWriter, r *h
 
 	t.sessionManager.CloseSession(sessionID)
 	w.WriteHeader(http.StatusOK)
+}
+
+// isUnknownSession reports whether err means that the server does not have the session sessionID: it was closed, or it
+// belonged to a process that has since restarted. The answer is then a 404, on which a client starts a new session.
+func isUnknownSession(sessionID string, err error) bool {
+	return sessionID != "" && (errors.Is(err, pkg.ErrSessionClosed) || errors.Is(err, pkg.ErrLackSession))
 }
 
 func (t *streamableHTTPServerTransport) writeError(w http.ResponseWriter, code int, message string) {
