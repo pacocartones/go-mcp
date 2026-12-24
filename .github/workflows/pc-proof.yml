@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit go fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/r107-RS1-proof2"]
+permissions:
+  contents: read
+env:
+  KIT: go
+  BASE: "3e18ad0b176800da3e00d71e874150d0866c5e62"
+  RED: "c62aa66ae3b5a03683d7955e9905d91384e9f0dd"
+  GREEN: "92fb0ecd037011b1ab5d4228ac8da2f41b0e598b"
+  REVERT: "eedd8be05d8117fd0f1d89e190c51f41cd21c9f9"
+  MUTATION: ""
+  SETUP: "go mod download"
+  RUNNER: "go test -v -count=1"
+  TEST: "-race -run 'TestClient_CallEndsWithItsResponseStream|TestClient_CloseEndsCallInFlight|TestClient_StreamEndLeavesOtherCallsAlone|TestStreamableHTTPClientTransport_responseStreamEnd' ./client ./transport"
+  REASON: "still waits 5s after its response stream ended|no call ended 5s after"
+  REPEAT: "10"
+  SUITE: "go build -v ./... && make test-coverage"
+  CASES: "cases.go"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "92fb0ecd037011b1ab5d4228ac8da2f41b0e598b", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "1.22", go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
