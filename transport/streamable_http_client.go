@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,7 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tidwall/gjson"
+
 	"github.com/ThinkInAIXYZ/go-mcp/pkg"
+	"github.com/ThinkInAIXYZ/go-mcp/protocol"
 )
 
 const sessionIDHeader = "Mcp-Session-Id"
@@ -171,14 +175,13 @@ func (t *streamableHTTPClientTransport) Send(ctx context.Context, msg Message) e
 	switch {
 	case strings.HasPrefix(contentType, "text/event-stream"):
 		cancelOnReturn = false // the stream below ends the request
+		t.sseInFlyConnect.Add(1)
 		go func() {
 			defer pkg.Recover()
 			defer cancel()
-
-			t.sseInFlyConnect.Add(1)
 			defer t.sseInFlyConnect.Done()
 
-			t.handleSSEStream(reqCtx, resp.Body)
+			t.handleResponseStream(ctx, reqCtx, msg, resp.Body)
 		}()
 		return nil
 	case strings.HasPrefix(contentType, "application/json"):
@@ -254,7 +257,35 @@ func (t *streamableHTTPClientTransport) startSSEStream() {
 	}
 }
 
+// handleResponseStream reads the stream that answers msg. When msg is a request and the stream ends without its
+// response, the caller gets a connection error: no other stream brings that response, so it would wait for nothing.
+func (t *streamableHTTPClientTransport) handleResponseStream(callerCtx, ctx context.Context, msg Message, reader io.ReadCloser) {
+	id := gjson.GetBytes(msg, "id")
+	waiting := id.Exists() && gjson.GetBytes(msg, "method").Exists()
+
+	t.readSSEStream(ctx, reader, func(data string) {
+		err := t.processSSEEvent(data)
+		if err == nil && gjson.Get(data, "id").String() == id.String() && !gjson.Get(data, "method").Exists() {
+			waiting = false
+		}
+	})
+
+	if !waiting || callerCtx.Err() != nil {
+		return
+	}
+	resp, err := json.Marshal(protocol.NewJSONRPCErrorResponse(id.Value(), protocol.ConnectionError, "SSE stream ended without a response"))
+	if err != nil {
+		t.logger.Errorf("Error creating connection error response: %v", err)
+		return
+	}
+	_ = t.processSSEEvent(string(resp))
+}
+
 func (t *streamableHTTPClientTransport) handleSSEStream(ctx context.Context, reader io.ReadCloser) {
+	t.readSSEStream(ctx, reader, func(data string) { _ = t.processSSEEvent(data) })
+}
+
+func (t *streamableHTTPClientTransport) readSSEStream(ctx context.Context, reader io.ReadCloser, onEvent func(data string)) {
 	defer reader.Close()
 
 	br := bufio.NewReader(reader)
@@ -266,7 +297,7 @@ func (t *streamableHTTPClientTransport) handleSSEStream(ctx context.Context, rea
 			if err == io.EOF {
 				// Process any pending event before exit
 				if data != "" {
-					t.processSSEEvent(strings.TrimSuffix(data, "\n"))
+					onEvent(strings.TrimSuffix(data, "\n"))
 				}
 				break
 			}
@@ -284,7 +315,7 @@ func (t *streamableHTTPClientTransport) handleSSEStream(ctx context.Context, rea
 		if line == "" {
 			// Empty line means end of event
 			if data != "" {
-				t.processSSEEvent(strings.TrimSuffix(data, "\n"))
+				onEvent(strings.TrimSuffix(data, "\n"))
 				data = ""
 			}
 			continue
@@ -296,13 +327,15 @@ func (t *streamableHTTPClientTransport) handleSSEStream(ctx context.Context, rea
 	}
 }
 
-func (t *streamableHTTPClientTransport) processSSEEvent(data string) {
+func (t *streamableHTTPClientTransport) processSSEEvent(data string) error {
 	ctx, cancel := context.WithTimeout(t.ctx, t.receiveTimeout)
 	defer cancel()
 
-	if err := t.receiver.Receive(ctx, []byte(data)); err != nil {
+	err := t.receiver.Receive(ctx, []byte(data))
+	if err != nil {
 		t.logger.Errorf("Error processing SSE event: %v", err)
 	}
+	return err
 }
 
 func (t *streamableHTTPClientTransport) SetReceiver(receiver clientReceiver) {
