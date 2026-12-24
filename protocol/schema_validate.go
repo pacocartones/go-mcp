@@ -24,12 +24,12 @@ func VerifyAndUnmarshal(content json.RawMessage, v any) error {
 		t = t.Elem()
 	}
 
-	cached, ok := schemaCache.Load(t)
+	typeUID := getTypeUUID(t)
+	schema, ok := schemaCache.Load(typeUID)
 	if !ok {
 		return fmt.Errorf("schema has not been generated，unable to verify: plz use func `pkg.JSONUnmarshal` instead")
 	}
 
-	schema := cached.(*InputSchema)
 	return verifySchemaAndUnmarshal(Property{
 		Type:       PropertyType{ObjectT},
 		Properties: schema.Properties,
