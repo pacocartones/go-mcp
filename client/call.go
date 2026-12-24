@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"sync/atomic"
@@ -256,7 +255,9 @@ func (client *Client) sendNotification4Cancel(ctx context.Context, requestID pro
 // Responsible for request and response assembly
 func (client *Client) callServer(ctx context.Context, method protocol.Method, params protocol.ClientRequest) (json.RawMessage, error) {
 	if !client.ready.Load() && (method != protocol.Initialize && method != protocol.Ping) {
-		return nil, errors.New("callServer: client not ready")
+		if err := client.retryInitialization(ctx); err != nil {
+			return nil, fmt.Errorf("callServer: %w", err)
+		}
 	}
 
 	requestID := strconv.FormatInt(atomic.AddInt64(&client.requestID, 1), 10)
