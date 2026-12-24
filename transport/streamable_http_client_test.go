@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -113,6 +114,42 @@ func TestStreamableHTTPClientTransport_lateNotFoundKeepsNewSession(t *testing.T)
 	}
 	if got := transport.sessionID.Load(); got != "session-2" {
 		t.Fatalf("session ID after the late 404 = %q, want %q", got, "session-2")
+	}
+}
+
+// An InitializeRequest starts a new session: it does not name the old one, and the client is left with the ID that the
+// server gives in its answer, or with none.
+func TestStreamableHTTPClientTransport_initializeReplacesSession(t *testing.T) {
+	for _, newID := range []string{"session-2", ""} {
+		t.Run("new ID "+strconv.Quote(newID), func(t *testing.T) {
+			var sent string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				sent = r.Header.Get(sessionIDHeader)
+				if newID != "" {
+					w.Header().Set(sessionIDHeader, newID)
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+			}))
+			defer server.Close()
+
+			client, err := NewStreamableHTTPClientTransport(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			transport := client.(*streamableHTTPClientTransport)
+			defer transport.cancel()
+			transport.sessionID.Store("session-1")
+
+			if err = transport.Send(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize"}`)); err != nil {
+				t.Fatal(err)
+			}
+			if sent != "" {
+				t.Errorf("InitializeRequest named session %q, want none", sent)
+			}
+			if got := transport.sessionID.Load(); got != newID {
+				t.Errorf("session ID after initialize = %q, want %q", got, newID)
+			}
+		})
 	}
 }
 
