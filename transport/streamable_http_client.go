@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ThinkInAIXYZ/go-mcp/pkg"
+	"github.com/ThinkInAIXYZ/go-mcp/protocol"
 )
 
 const sessionIDHeader = "Mcp-Session-Id"
@@ -129,7 +130,12 @@ func (t *streamableHTTPClientTransport) Send(ctx context.Context, msg Message) e
 		req.Header.Set(key, value)
 	}
 
-	if sessionID := t.sessionID.Load(); sessionID != "" {
+	sessionID := t.sessionID.Load()
+	isInitialize := protocol.IsInitializedRequest([]byte(msg))
+	if isInitialize {
+		sessionID = "" // it starts a new session, so it must not name the old one
+	}
+	if sessionID != "" {
 		req.Header.Set(sessionIDHeader, sessionID)
 	}
 
@@ -142,12 +148,10 @@ func (t *streamableHTTPClientTransport) Send(ctx context.Context, msg Message) e
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		if sentSessionID := req.Header.Get(sessionIDHeader); sentSessionID != "" && resp.StatusCode == http.StatusNotFound {
-			// The server no longer knows this session: forget it, so that the
-			// next InitializeRequest starts a new session without the old ID.
-			// Compare and clear in one step, so a late 404 for the old session
-			// cannot erase a session initialized since.
-			t.sessionID.CompareAndSwap(sentSessionID, "")
+		if sessionID != "" && resp.StatusCode == http.StatusNotFound {
+			// The server no longer knows this session. Keep its ID until an
+			// InitializeRequest brings a new one: a request sent without an ID
+			// would be answered outside of any session.
 			return pkg.ErrSessionClosed
 		}
 		body, err := io.ReadAll(resp.Body)
@@ -162,7 +166,7 @@ func (t *streamableHTTPClientTransport) Send(ctx context.Context, msg Message) e
 	}
 
 	// Handle session ID if provided in response
-	if respSessionID := resp.Header.Get(sessionIDHeader); respSessionID != "" {
+	if respSessionID := resp.Header.Get(sessionIDHeader); respSessionID != "" || isInitialize {
 		t.sessionID.Store(respSessionID)
 	}
 
