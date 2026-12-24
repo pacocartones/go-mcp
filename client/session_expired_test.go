@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ThinkInAIXYZ/go-mcp/pkg"
 	"github.com/ThinkInAIXYZ/go-mcp/protocol"
 	"github.com/ThinkInAIXYZ/go-mcp/transport"
 )
@@ -23,6 +25,8 @@ type sessionExpiringServer struct {
 	session  string
 	sessions int
 	toolCall int
+	refuse   bool // answer 503 to an InitializeRequest
+	forget   bool // drop the next session as soon as it is initialized
 }
 
 func (s *sessionExpiringServer) expire() {
@@ -62,6 +66,10 @@ func (s *sessionExpiringServer) ServeHTTP(w http.ResponseWriter, r *http.Request
 	var result interface{}
 	switch msg.Method {
 	case protocol.Initialize:
+		if s.refuse {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		s.sessions++
 		s.session = fmt.Sprintf("session-%d", s.sessions)
 		w.Header().Set("Mcp-Session-Id", s.session)
@@ -71,6 +79,9 @@ func (s *sessionExpiringServer) ServeHTTP(w http.ResponseWriter, r *http.Request
 		s.toolCall++
 		result = protocol.NewListToolsResult([]*protocol.Tool{}, "")
 	default: // notifications
+		if s.forget {
+			s.session, s.forget = "", false
+		}
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
@@ -122,4 +133,137 @@ func TestClient_ReinitializesAndResendsAfterSessionExpired(t *testing.T) {
 	if srv.toolCall != 1 {
 		t.Fatalf("tools/list answered %d times, want 1", srv.toolCall)
 	}
+}
+
+// A notification or a response is not sent again after a 404, so the next request must be the one that starts the new
+// session: sent without a session ID, it would be answered outside of any session.
+func TestClient_RequestStartsNewSessionAfterNotificationGetsNotFound(t *testing.T) {
+	srv := &sessionExpiringServer{}
+	httpSrv := httptest.NewServer(srv)
+	defer httpSrv.Close()
+	c := newSessionClient(t, httpSrv.URL)
+	defer func() { _ = c.Close() }()
+
+	srv.expire()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := c.sendNotification4Cancel(ctx, "1", "deadline exceeded"); !errors.Is(err, pkg.ErrSessionClosed) {
+		t.Fatalf("notification after the session expired: err = %v, want %v", err, pkg.ErrSessionClosed)
+	}
+	if _, err := c.ListTools(ctx); err != nil {
+		t.Fatalf("ListTools after the notification: %v", err)
+	}
+
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if srv.sessions != 2 {
+		t.Fatalf("sessions initialized = %d, want 2", srv.sessions)
+	}
+}
+
+// When two calls find their session expired, the second can initialize with the ID of the session that the first has just
+// started. If the server does not have that one either, the 404 must not make the client wait for itself.
+func TestClient_InitializeWithExpiredSessionReturns(t *testing.T) {
+	srv := &sessionExpiringServer{}
+	httpSrv := httptest.NewServer(srv)
+	defer httpSrv.Close()
+	c := newSessionClient(t, httpSrv.URL)
+
+	srv.expire()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- c.againInitialization(ctx) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("initialize with an expired session: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("initialize with an expired session still waits after 5s")
+	}
+	if _, err := c.ListTools(ctx); err != nil {
+		t.Fatalf("ListTools in the new session: %v", err)
+	}
+	_ = c.Close()
+}
+
+// A new session that could not be started must not leave the client unusable: the next call tries again.
+func TestClient_NextCallRetriesFailedInitialize(t *testing.T) {
+	srv := &sessionExpiringServer{}
+	httpSrv := httptest.NewServer(srv)
+	defer httpSrv.Close()
+	c := newSessionClient(t, httpSrv.URL)
+	defer func() { _ = c.Close() }()
+	refuse := func(v bool) {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		srv.refuse = v
+	}
+
+	srv.expire()
+	refuse(true)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	for i := 0; i < 2; i++ {
+		if _, err := c.ListTools(ctx); err == nil {
+			t.Fatal("ListTools succeeded while the server refused a new session")
+		}
+	}
+	refuse(false)
+	if _, err := c.ListTools(ctx); err != nil {
+		t.Fatalf("ListTools once the server accepts a new session: %v", err)
+	}
+
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if srv.sessions != 2 {
+		t.Fatalf("sessions initialized = %d, want 2", srv.sessions)
+	}
+}
+
+// When the new session is gone as well before the request is sent again, the next call must start another one.
+func TestClient_NextCallReplacesLostNewSession(t *testing.T) {
+	srv := &sessionExpiringServer{}
+	httpSrv := httptest.NewServer(srv)
+	defer httpSrv.Close()
+	c := newSessionClient(t, httpSrv.URL)
+	defer func() { _ = c.Close() }()
+
+	srv.expire()
+	srv.mu.Lock()
+	srv.forget = true
+	srv.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := c.ListTools(ctx); !errors.Is(err, pkg.ErrSessionClosed) {
+		t.Fatalf("ListTools in a new session that is gone: err = %v, want %v", err, pkg.ErrSessionClosed)
+	}
+	if _, err := c.ListTools(ctx); err != nil {
+		t.Fatalf("next ListTools: %v", err)
+	}
+
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if srv.sessions != 3 {
+		t.Fatalf("sessions initialized = %d, want 3", srv.sessions)
+	}
+}
+
+func newSessionClient(t *testing.T, url string) *Client {
+	t.Helper()
+
+	tr, err := transport.NewStreamableHTTPClientTransport(url)
+	if err != nil {
+		t.Fatalf("NewStreamableHTTPClientTransport: %v", err)
+	}
+	c, err := NewClient(tr)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	return c
 }
