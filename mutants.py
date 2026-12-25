@@ -32,5 +32,5 @@ for name, change in M.items():
     failed = r.returncode != 0
     ok &= built and failed == bool(change)
     print(f"== {name}: {'fails' if failed else 'passes'}{'' if built else ' (DOES NOT BUILD)'}")
-    print("\n".join(re.findall(r"^(?:\s*--- FAIL.*|\s+\w+_test\.go.*|.*\.go:\d+:\d+:.*|panic.*)$", out, re.M)[:6]))
+    print("\n".join(re.findall(r"^(?:\s*--- FAIL.*|\s+\w+_test\.go.*|.*\.go:\d+:\d+:.*)$", out, re.M)[:6]))
 sys.exit(not ok)
