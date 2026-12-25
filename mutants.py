@@ -5,10 +5,14 @@ M = {
  "control": None,
  "enum and default read by the field's own kind": ("kind := valueType.Kind()", "kind := field.Type.Kind()"),
  "only one pointer followed": ("for t.Kind() == reflect.Ptr {\n\t\tt = t.Elem()", "if t.Kind() == reflect.Ptr {\n\t\tt = t.Elem()"),
- "unreadable pointer default is an error": ("err != nil || jsonErr != nil {", "err == nil && jsonErr != nil {"),
- "nan default kept as a number": ("err != nil || jsonErr != nil {", "err != nil && jsonErr == nil {"),
- "unreadable default of a value field kept": ("if field.Type.Kind() == reflect.Ptr {\n\t\t\t\t// a pointer's", "if true {\n\t\t\t\t// a pointer's"),
- "default of a ,string pointer not quoted": ("if item.Default == nil {", "if _, isText := item.Default.(string); item.Default == nil || !isText {"),
+ "unreadable pointer default is an error": ("if parseErr != nil && field.Type.Kind() != reflect.Ptr {", "if parseErr != nil {"),
+ "unreadable default of a value field kept": ("if parseErr != nil && field.Type.Kind() != reflect.Ptr {", "if false {"),
+ "unreadable pointer default dropped": ("if defaultValue != \"\" && item.Default == nil {", "if false {"),
+ "nan and inf of a pointer accepted": ("if err == nil && fieldType.Kind() == reflect.Ptr && (", "if false && ("),
+ "only nan refused": ("|| math.IsInf(f, 0)", "|| false"),
+ "only inf refused": ("math.IsNaN(f) ||", "false ||"),
+ "one pointer followed for text types": ("if isTextValue(valueType) {", "if field.Type.Kind() == reflect.Ptr && isTextValue(field.Type.Elem()) || isTextValue(field.Type) {"),
+ "default of a ,string pointer not quoted": ("if item.Default == nil {\n\t\treturn nil", "if _, isText := item.Default.(string); item.Default == nil || !isText {\n\t\treturn nil"),
 }
 ok = True
 for name, change in M.items():
