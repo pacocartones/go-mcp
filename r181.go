@@ -319,29 +319,25 @@ func child(m string) {
 func main() {
 	log.SetOutput(io.Discard)
 	_ = child
-	for _, mode := range []string{"tool that never returns", "no request in flight"} {
-		v := start("http", func(context.Context) string { return uuid.NewString() })
-		in, never := make(chan struct{}), make(chan struct{})
-		v.s.RegisterTool(tool("block"), func(context.Context, *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
-			close(in)
-			<-never
-			return nil, nil
-		})
-		_, id, _ := v.do(5*time.Second, "POST", "u", "", initBody)
-		st := 0
-		if mode == "tool that never returns" {
-			go v.do(20*time.Second, "POST", "u", id, strings.Replace(callBody, "whoami", "block", 1))
-			<-in
-			st = 1
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		t0 := time.Now()
-		_ = v.s.Shutdown(ctx)
-		cancel()
-		how := "at once"
-		if time.Since(t0) > time.Second {
-			how = "at its own deadline"
-		}
-		out("shutdown: "+mode, "requests in flight %d; Shutdown returns %s", st, how)
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			v := start("http", func(context.Context) string { return uuid.NewString() })
+			never := make(chan struct{})
+			v.s.RegisterTool(tool("block"), func(context.Context, *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
+				<-never
+				return nil, nil
+			})
+			_, id, _ := v.do(5*time.Second, "POST", "u", "", initBody)
+			// The client gives up; nothing else orders the request and the Shutdown.
+			v.do(time.Second, "POST", "u", id, strings.Replace(callBody, "whoami", "block", 1))
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_ = v.s.Shutdown(ctx)
+		}()
 	}
+	wg.Wait()
+	out("shutdown with a tool call in flight, 10 servers", "done")
 }
