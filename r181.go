@@ -319,25 +319,37 @@ func child(m string) {
 func main() {
 	log.SetOutput(io.Discard)
 	_ = child
-	var wg sync.WaitGroup
-	for i := 0; i < 10; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			v := start("http", func(context.Context) string { return uuid.NewString() })
-			never := make(chan struct{})
-			v.s.RegisterTool(tool("block"), func(context.Context, *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
-				<-never
-				return nil, nil
-			})
-			_, id, _ := v.do(5*time.Second, "POST", "u", "", initBody)
-			// The client gives up; nothing else orders the request and the Shutdown.
-			v.do(time.Second, "POST", "u", id, strings.Replace(callBody, "whoami", "block", 1))
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			_ = v.s.Shutdown(ctx)
-		}()
+	_ = start
+	for i := 0; i < 5; i++ {
+		tr, h, _ := transport.NewStreamableHTTPServerTransportAndHandler(
+			transport.WithStreamableHTTPServerTransportAndHandlerOptionStateMode(transport.Stateful))
+		s, err := server.NewServer(tr)
+		if err != nil {
+			panic(err)
+		}
+		never := make(chan struct{})
+		s.RegisterTool(tool("block"), func(context.Context, *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
+			<-never
+			return nil, nil
+		})
+		post := func(id, body string) string {
+			r := httptest.NewRequest("POST", "http://localhost/mcp", strings.NewReader(body))
+			r.Header.Set("Accept", "application/json, text/event-stream")
+			r.Header.Set("Content-Type", "application/json")
+			if id != "" {
+				r.Header.Set("Mcp-Session-Id", id)
+			}
+			w := httptest.NewRecorder()
+			h.HandleMCP().ServeHTTP(w, r)
+			return w.Header().Get("Mcp-Session-Id")
+		}
+		id := post("", initBody)
+		go post(id, strings.Replace(callBody, "whoami", "block", 1))
+		time.Sleep(300 * time.Millisecond)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		t0 := time.Now()
+		_ = s.Shutdown(ctx)
+		cancel()
+		out("shutdown with a tool call in flight, no socket", "waited for the call: %v", id != "" && time.Since(t0) > 900*time.Millisecond)
 	}
-	wg.Wait()
-	out("shutdown with a tool call in flight, 10 servers", "done")
 }
