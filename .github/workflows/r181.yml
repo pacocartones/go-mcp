@@ -1,0 +1,39 @@
+name: cases
+on:
+  push:
+    branches: ['pc/review-181-*']
+permissions:
+  contents: read
+jobs:
+  cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [base, head]
+        prog: [r181]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.22' }
+      - name: run
+        run: |
+          mkdir -p "$RUNNER_TEMP/p" && cp r181.go "$RUNNER_TEMP/p/"
+          case "${{ matrix.leg }}" in
+            head) git checkout -q 337ed26474179d4748a0bd750a45843f0c861118;;
+            *) git checkout -q 6fa45c30f13d7cc2a0712ef334294fd868bdda6f;;
+          esac
+          if [ "${{ matrix.leg }}" = oneline ]; then
+            sed -i 's/NewManager(server.sessionDetection, server.genSessionID)/NewManager(server.sessionDetection, func(ctx context.Context) string { return server.genSessionID(ctx) })/' server/server.go
+          fi
+          echo "LEG ${{ matrix.leg }} $(git rev-parse HEAD)"; git diff | cat
+          mkdir zz && cp "$RUNNER_TEMP/p/${{ matrix.prog }}.go" zz/main.go
+          go build -race -o "$RUNNER_TEMP/prog" ./zz
+          set +e
+          "$RUNNER_TEMP/prog" > "$RUNNER_TEMP/out" 2> "$RUNNER_TEMP/err"; code=$?
+          cat "$RUNNER_TEMP/out"
+          echo "EXIT $code; data races: $(grep -c 'WARNING: DATA RACE' "$RUNNER_TEMP/err")"
+          grep -A14 'WARNING: DATA RACE' "$RUNNER_TEMP/err" | head -60; tail -5 "$RUNNER_TEMP/err"
+          exit 0
