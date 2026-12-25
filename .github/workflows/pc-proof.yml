@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit go fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/caza-161-PT1-proof2"]
+permissions:
+  contents: read
+env:
+  KIT: go
+  BASE: "6fa45c30f13d7cc2a0712ef334294fd868bdda6f"
+  RED: "ac434c560b2c55d4917dfa52202bef29ae5a0de7"
+  GREEN: "cb21abcc1c8b3fb90237bfdba6a2c69a6a515824"
+  REVERT: "acd12b1fd8b33488fba86d266bcc3da71abc5969"
+  MUTATION: ""
+  SETUP: "go mod download"
+  RUNNER: "go test -v -count=1"
+  TEST: "./protocol -run 'PointerFieldTags|UnreadableFieldTags'"
+  REASON: "unsupported type \\*string for enum validation"
+  REPEAT: "10"
+  SUITE: "go build -v ./... && make test-coverage"
+  CASES: "cases.go"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "cb21abcc1c8b3fb90237bfdba6a2c69a6a515824", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "1.22", go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
