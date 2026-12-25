@@ -2,7 +2,10 @@ package session
 
 import (
 	"context"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/ThinkInAIXYZ/go-mcp/pkg"
 )
@@ -39,10 +42,22 @@ func (m *Manager) SetLogger(logger pkg.Logger) {
 }
 
 func (m *Manager) CreateSession(ctx context.Context) string {
-	sessionID := m.genSessionID(ctx)
 	state := NewState()
+	if sessionID := m.genSessionID(ctx); isValidSessionID(sessionID) {
+		if _, inUse := m.activeSessions.LoadOrStore(sessionID, state); !inUse {
+			return sessionID
+		}
+	}
+
+	m.logger.Warnf("the generated session id is invalid or in use, a random one replaces it")
+	sessionID := uuid.NewString()
 	m.activeSessions.Store(sessionID, state)
 	return sessionID
+}
+
+// isValidSessionID reports whether sessionID holds only visible ASCII characters, as MCP requires, and at least one.
+func isValidSessionID(sessionID string) bool {
+	return sessionID != "" && strings.IndexFunc(sessionID, func(r rune) bool { return r < '!' || r > '~' }) == -1
 }
 
 func (m *Manager) IsActiveSession(sessionID string) bool {
