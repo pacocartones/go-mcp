@@ -88,14 +88,9 @@ func WithPagination(limit int) Option {
 	}
 }
 
-// WithGenSessionIDFunc sets the function that names each new session. It may be called concurrently.
-// A session gets a random UUID instead when the returned ID is empty, holds anything but visible ASCII characters,
-// or belongs to a session that is still open.
 func WithGenSessionIDFunc(genSessionID func(context.Context) string) Option {
 	return func(s *Server) {
-		if genSessionID != nil {
-			s.genSessionID = genSessionID
-		}
+		s.genSessionID = genSessionID
 	}
 }
 
@@ -145,8 +140,7 @@ func NewServer(t transport.ServerTransport, opts ...Option) (*Server, error) {
 
 	t.SetReceiver(transport.ServerReceiverF(server.receive))
 
-	// The options below can still replace genSessionID, so it is read when a session is created.
-	server.sessionManager = session.NewManager(server.sessionDetection, func(ctx context.Context) string { return server.genSessionID(ctx) })
+	server.sessionManager = session.NewManager(server.sessionDetection, server.genSessionID)
 
 	for _, opt := range opts {
 		opt(server)
