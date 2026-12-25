@@ -1,0 +1,19 @@
+name: pc-mutants
+on:
+  push:
+    branches: [pc/caza-208-SG1-mutants]
+permissions:
+  contents: read
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {path: src, ref: 83a2da4d9c60f932b378b7d0a2e744e26baaccbb, persist-credentials: false}
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.22', cache-dependency-path: src/go.sum}
+      - run: python3 "$GITHUB_WORKSPACE/kit/mutants.py"
+        working-directory: src
